@@ -1,0 +1,261 @@
+import { useState } from "react";
+
+const stages = [
+  {
+    id: "data",
+    label: "Data Ingestion",
+    icon: "⬡",
+    color: "#00C9A7",
+    gcp: ["Cloud Storage", "BigQuery", "Pub/Sub", "Dataflow"],
+    security: [
+      { title: "CMEK Encryption", desc: "Customer-Managed Encryption Keys for data at rest via Cloud KMS" },
+      { title: "VPC Service Controls", desc: "Perimeter-based security to prevent data exfiltration" },
+      { title: "DLP API", desc: "Auto-detect and redact PII/sensitive data before training" },
+      { title: "IAM Policies", desc: "Least-privilege access on GCS buckets and BQ datasets" },
+    ],
+    flow: "Raw data lands in GCS or BQ. Dataflow pipelines clean and transform. Pub/Sub handles streaming ingestion.",
+  },
+  {
+    id: "prep",
+    label: "Data Preparation",
+    icon: "◈",
+    color: "#4E9AF1",
+    gcp: ["Vertex AI Datasets", "Dataprep", "Feature Store", "Dataflow"],
+    security: [
+      { title: "Feature Store ACLs", desc: "Row/column-level security on Vertex Feature Store entities" },
+      { title: "Audit Logging", desc: "Cloud Audit Logs on all data access and transformations" },
+      { title: "Data Lineage", desc: "Dataplex lineage tracking for compliance and provenance" },
+      { title: "Org Policies", desc: "Constraint policies preventing data leaving approved regions" },
+    ],
+    flow: "Datasets registered in Vertex AI. Features computed, versioned, and served via Feature Store for training consistency.",
+  },
+  {
+    id: "train",
+    label: "Model Training",
+    icon: "⬢",
+    color: "#A259FF",
+    gcp: ["Vertex AI Training", "AutoML", "Custom Containers", "TPU/GPU Pools"],
+    security: [
+      { title: "Workload Identity", desc: "Federate Kubernetes workloads to GCP service accounts — no key files" },
+      { title: "Private Training", desc: "Training jobs run inside VPC with no public IPs" },
+      { title: "Binary Authorization", desc: "Only signed, verified container images can be used in training jobs" },
+      { title: "Secret Manager", desc: "API keys and credentials injected at runtime, never baked in" },
+    ],
+    flow: "Training jobs dispatched to managed compute. AutoML or custom trainers run in isolated VPC environments with GPUs/TPUs.",
+  },
+  {
+    id: "eval",
+    label: "Evaluation & Governance",
+    icon: "◇",
+    color: "#FF6B6B",
+    gcp: ["Vertex Experiments", "Model Registry", "Model Cards", "Explainability AI"],
+    security: [
+      { title: "Model Approval Gates", desc: "CI/CD pipelines require security review before model promotion" },
+      { title: "Bias & Fairness Checks", desc: "Automated fairness metrics block biased models from production" },
+      { title: "Explainability Reports", desc: "SHAP/IG-based explanations for regulatory auditability" },
+      { title: "Version Locking", desc: "Immutable model artifacts with signed checksums in Registry" },
+    ],
+    flow: "Experiments tracked in Vertex Experiments. Models evaluated for performance, bias, and explainability before registry entry.",
+  },
+  {
+    id: "deploy",
+    label: "Deployment & Serving",
+    icon: "⬡",
+    color: "#FFB347",
+    gcp: ["Vertex AI Endpoints", "Cloud Run", "GKE", "Load Balancing"],
+    security: [
+      { title: "mTLS + Cloud Armor", desc: "Mutual TLS between services; DDoS protection on prediction endpoints" },
+      { title: "Endpoint IAM", desc: "Fine-grained IAM on who can call predict/explain APIs" },
+      { title: "VPC Peering", desc: "Private endpoints accessible only within approved VPCs" },
+      { title: "Traffic Splitting", desc: "Canary deployments with automatic rollback on anomaly detection" },
+    ],
+    flow: "Models deployed to Vertex Endpoints or Cloud Run. Load balanced, auto-scaled, with blue-green and canary strategies.",
+  },
+  {
+    id: "monitor",
+    label: "Monitoring & MLOps",
+    icon: "◈",
+    color: "#00E5FF",
+    gcp: ["Vertex Model Monitoring", "Cloud Logging", "Cloud Trace", "Pub/Sub Alerts"],
+    security: [
+      { title: "Skew/Drift Detection", desc: "Auto-alert on data/prediction drift that may indicate adversarial input" },
+      { title: "SIEM Integration", desc: "Chronicle SIEM ingests all model serving logs for threat hunting" },
+      { title: "SCC Findings", desc: "Security Command Center surfaces misconfigurations in ML infrastructure" },
+      { title: "Incident Playbooks", desc: "Automated response workflows for model abuse or data breach events" },
+    ],
+    flow: "Production traffic monitored for drift, anomalies, and performance degradation. Alerts trigger retraining pipelines.",
+  },
+];
+
+const SecurityBadge = ({ item }) => {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        background: hovered ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
+        border: `1px solid ${hovered ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.1)"}`,
+        borderRadius: "8px",
+        padding: "12px 14px",
+        marginBottom: "8px",
+        transition: "all 0.2s",
+        cursor: "default",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+        <span style={{ fontSize: "12px" }}>🔒</span>
+        <span style={{ color: "#E0FFE8", fontSize: "12px", fontWeight: 700, fontFamily: "monospace", letterSpacing: "0.02em" }}>{item.title}</span>
+      </div>
+      <p style={{ color: "rgba(255,255,255,0.55)", fontSize: "11px", margin: 0, lineHeight: "1.5" }}>{item.desc}</p>
+    </div>
+  );
+};
+
+export default function VertexAIWorkflow() {
+  const [active, setActive] = useState(stages[0]);
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "#080C12",
+      color: "#fff",
+      padding: "32px 24px",
+      backgroundImage: `
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0,201,167,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 30% at 80% 80%, rgba(78,154,241,0.08) 0%, transparent 50%)
+      `,
+    }}>
+
+      {/* Header */}
+      <div style={{ textAlign: "center", marginBottom: "40px" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "10px", background: "rgba(0,201,167,0.1)", border: "1px solid rgba(0,201,167,0.25)", borderRadius: "100px", padding: "6px 18px", marginBottom: "16px" }}>
+          <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#00C9A7", display: "inline-block", boxShadow: "0 0 8px #00C9A7" }}></span>
+          <span style={{ fontSize: "11px", color: "#00C9A7", fontFamily: "monospace", letterSpacing: "0.1em", textTransform: "uppercase" }}>GCP Vertex AI</span>
+        </div>
+        <h1 style={{ fontFamily: "monospace", fontSize: "clamp(20px, 4vw, 34px)", fontWeight: 700, margin: "0 0 8px", letterSpacing: "-0.02em", lineHeight: 1.2 }}>
+          AI/ML Workflow &{" "}
+          <span style={{ background: "linear-gradient(135deg, #00FF88, #4E9AF1)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+            Security Architecture
+          </span>
+        </h1>
+        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: "14px", margin: 0 }}>Select a pipeline stage to explore GCP services and security controls</p>
+      </div>
+
+      {/* Pipeline Stage Selector */}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "center", marginBottom: "36px" }}>
+        {stages.map((s, i) => (
+          <button
+            key={s.id}
+            onClick={() => setActive(s)}
+            style={{
+              display: "flex", alignItems: "center", gap: "8px",
+              padding: "10px 18px",
+              borderRadius: "100px",
+              border: `1px solid ${active.id === s.id ? s.color : "rgba(255,255,255,0.1)"}`,
+              background: active.id === s.id ? `${s.color}20` : "rgba(255,255,255,0.03)",
+              color: active.id === s.id ? s.color : "rgba(255,255,255,0.5)",
+              fontSize: "12px", fontWeight: 600, cursor: "pointer",
+              fontFamily: "monospace",
+              transition: "all 0.2s",
+              boxShadow: active.id === s.id ? `0 0 20px ${s.color}30` : "none",
+            }}
+          >
+            <span style={{ fontSize: "14px" }}>{s.icon}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <span style={{ opacity: 0.4, fontSize: "10px" }}>0{i + 1}</span>
+              {s.label}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Main Panel */}
+      <div style={{ maxWidth: "1100px", margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+
+        {/* Left: Stage Details */}
+        <div style={{
+          background: "rgba(255,255,255,0.025)",
+          border: `1px solid ${active.color}40`,
+          borderRadius: "16px",
+          padding: "28px",
+          boxShadow: `0 0 40px ${active.color}15`,
+          transition: "all 0.3s",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "20px" }}>
+            <div style={{
+              width: "48px", height: "48px", borderRadius: "12px",
+              background: `${active.color}20`, border: `1px solid ${active.color}50`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: "22px", color: active.color,
+            }}>{active.icon}</div>
+            <div>
+              <div style={{ fontSize: "10px", color: "rgba(255,255,255,0.35)", fontFamily: "monospace", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "2px" }}>Pipeline Stage</div>
+              <h2 style={{ margin: 0, fontSize: "20px", fontFamily: "monospace", fontWeight: 700, color: active.color }}>{active.label}</h2>
+            </div>
+          </div>
+
+          <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "13px", lineHeight: "1.7", marginBottom: "24px", padding: "14px", background: "rgba(255,255,255,0.03)", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.06)" }}>
+            {active.flow}
+          </p>
+
+          <div>
+            <div style={{ fontSize: "10px", color: "rgba(255,255,255,0.35)", fontFamily: "monospace", letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "12px" }}>GCP Services</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {active.gcp.map(svc => (
+                <span key={svc} style={{
+                  padding: "5px 12px",
+                  borderRadius: "6px",
+                  background: `${active.color}15`,
+                  border: `1px solid ${active.color}35`,
+                  color: active.color,
+                  fontSize: "11px",
+                  fontFamily: "monospace",
+                  fontWeight: 700,
+                }}>{svc}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Security Controls */}
+        <div style={{
+          background: "rgba(0,255,136,0.02)",
+          border: "1px solid rgba(0,255,136,0.12)",
+          borderRadius: "16px",
+          padding: "28px",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "20px" }}>
+            <div style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#00FF88", boxShadow: "0 0 10px #00FF88" }}></div>
+            <span style={{ fontSize: "10px", color: "#00FF88", fontFamily: "monospace", letterSpacing: "0.12em", textTransform: "uppercase" }}>Security Controls</span>
+            <span style={{ marginLeft: "auto", background: "rgba(0,255,136,0.1)", border: "1px solid rgba(0,255,136,0.2)", borderRadius: "100px", padding: "2px 10px", fontSize: "10px", color: "#00FF88", fontFamily: "monospace" }}>{active.security.length} controls</span>
+          </div>
+          {active.security.map(item => <SecurityBadge key={item.title} item={item} />)}
+        </div>
+      </div>
+
+      {/* Cross-Cutting Security Bar */}
+      <div style={{ maxWidth: "1100px", margin: "20px auto 0", background: "rgba(255,179,71,0.04)", border: "1px solid rgba(255,179,71,0.15)", borderRadius: "16px", padding: "20px 28px" }}>
+        <div style={{ fontSize: "10px", color: "#FFB347", fontFamily: "monospace", letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "14px" }}>⚡ Cross-Cutting Security — Always Active</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+          {[
+            { label: "Chronicle SIEM", desc: "Unified threat detection across all pipeline stages" },
+            { label: "Security Command Center", desc: "Centralized misconfig & vulnerability findings" },
+            { label: "Cloud Armor + WAF", desc: "L7 DDoS and OWASP protection on all endpoints" },
+            { label: "Zero Trust (BeyondCorp)", desc: "Context-aware access for all ML engineers" },
+            { label: "Cloud KMS", desc: "Centralized key management across every GCP resource" },
+          ].map(item => (
+            <div key={item.label} style={{ padding: "12px 14px", background: "rgba(255,179,71,0.05)", border: "1px solid rgba(255,179,71,0.12)", borderRadius: "8px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 700, color: "#FFB347", fontFamily: "monospace", marginBottom: "4px" }}>{item.label}</div>
+              <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.45)" }}>{item.desc}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p style={{ textAlign: "center", marginTop: "28px", color: "rgba(255,255,255,0.18)", fontSize: "11px", fontFamily: "monospace" }}>
+        VERTEX AI · SECURE ML PIPELINE · GCP
+      </p>
+    </div>
+  );
+}
